@@ -1,0 +1,208 @@
+local Players = game:GetService('Players')
+local RunService = game:GetService('RunService')
+local LocalPlayer = Players.LocalPlayer
+
+_G.AntiKick = false
+
+local function kickHandler(oldNamecall)
+   return function(self, ...)
+      local method = getnamecallmethod and getnamecallmethod() or ""
+      if method == "Kick" then
+         warn("[AntiKick] Kick called on:", self, "args:", ...)
+         if _G.AntiKick then
+            return
+         end
+      end
+      return oldNamecall(self, ...)
+   end
+end
+
+local function installAntiKick()
+   if hookmetamethod then
+      local ok = pcall(function()
+         local oldNamecall
+         oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+            local method = getnamecallmethod()
+            if method == "Kick" then
+               warn("[AntiKick] Kick called on:", self, "args:", ...)
+               if _G.AntiKick then
+                  return
+               end
+            end
+            return oldNamecall(self, ...)
+         end)
+      end)
+      if ok then return "hookmetamethod" end
+   end
+
+   if getrawmetatable and setreadonly then
+      local ok = pcall(function()
+         local mt = getrawmetatable(game)
+         setreadonly(mt, false)
+         local oldNamecall = mt.__namecall
+         local wrapper = kickHandler(oldNamecall)
+         mt.__namecall = newcclosure and newcclosure(wrapper) or wrapper
+         setreadonly(mt, true)
+      end)
+      if ok then return "getrawmetatable+setreadonly" end
+   end
+
+   if getrawmetatable and setrawmetatable then
+      local ok = pcall(function()
+         local mt = getrawmetatable(game)
+         local oldNamecall = mt.__namecall
+         local wrapper = kickHandler(oldNamecall)
+         local newMt = {
+            __index = mt.__index,
+            __newindex = mt.__newindex,
+            __namecall = newcclosure and newcclosure(wrapper) or wrapper,
+            __metatable = mt.__metatable,
+         }
+         setrawmetatable(game, newMt)
+      end)
+      if ok then return "setrawmetatable" end
+   end
+
+   return nil
+end
+
+local installedVia = installAntiKick()
+if installedVia then
+   print("[AntiKick] installed via", installedVia)
+else
+   warn("[AntiKick] no metatable hooking method worked")
+end
+
+getgenv().rayfieldCached = true
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "Rayfield Test Window",
+   Icon = 0,
+   LoadingTitle = "Rayfield Interface Suite",
+   LoadingSubtitle = "Test Script",
+   ShowText = "Rayfield",
+   Theme = "Default",
+
+   ToggleUIKeybind = "K",
+
+   DisableRayfieldPrompts = false,
+   DisableBuildWarnings = false,
+
+   Discord = {
+      Enabled = false,
+      Invite = "noinvitelink",
+      RememberJoins = true
+   },
+
+   KeySystem = false,
+})
+
+local Tab = Window:CreateTab("Test Tab", "rewind")
+
+_G.HeadSize = 15
+_G.OthersEnabled = false
+_G.SelfEnabled = false
+_G.TeamCheck = true
+_G.HeadColor = Color3.fromRGB(255, 0, 0)
+
+Tab:CreateSection("Hitbox")
+
+Tab:CreateToggle({
+   Name = "Others hitbox",
+   CurrentValue = false,
+   Callback = function(Value)
+      _G.OthersEnabled = Value
+   end,
+})
+
+Tab:CreateToggle({
+   Name = "Self hitbox",
+   CurrentValue = false,
+   Callback = function(Value)
+      _G.SelfEnabled = Value
+   end,
+})
+
+Tab:CreateToggle({
+   Name = "Team check",
+   CurrentValue = true,
+   Callback = function(Value)
+      _G.TeamCheck = Value
+   end,
+})
+
+Tab:CreateSlider({
+   Name = "Hitbox size",
+   Range = {0, 100},
+   Increment = 1,
+   Suffix = "studs",
+   CurrentValue = 15,
+   Callback = function(Value)
+      _G.HeadSize = Value
+   end,
+})
+
+Tab:CreateColorPicker({
+   Name = "Head color",
+   Color = Color3.fromRGB(255, 0, 0),
+   Callback = function(Value)
+      _G.HeadColor = Value
+   end,
+})
+
+Tab:CreateSection("Misc")
+
+Tab:CreateToggle({
+   Name = "Anti-kick",
+   CurrentValue = false,
+   Callback = function(Value)
+      _G.AntiKick = Value
+   end,
+})
+
+local function applyHitbox(character)
+   if not character then return end
+   local head = character:FindFirstChild("Head")
+   local hrp = character:FindFirstChild("HumanoidRootPart")
+
+   if head then
+      pcall(function()
+         head.Size = Vector3.new(_G.HeadSize, _G.HeadSize, _G.HeadSize)
+         head.Transparency = 1
+         head.Color = _G.HeadColor
+         head.Material = Enum.Material.Neon
+         head.CanCollide = false
+         head.Massless = true
+
+         local mesh = head:FindFirstChildOfClass("SpecialMesh")
+         if mesh then
+            mesh.MeshType = Enum.MeshType.Brick
+         end
+
+         local face = head:FindFirstChild("face")
+         if face and face:IsA("Decal") then
+            face.Transparency = 1
+         end
+      end)
+   end
+
+end
+
+RunService.RenderStepped:Connect(function()
+   if _G.OthersEnabled then
+      for _, v in next, Players:GetPlayers() do
+         if v ~= LocalPlayer then
+            if _G.TeamCheck and v.Team and LocalPlayer.Team and v.Team == LocalPlayer.Team then
+               continue
+            end
+            applyHitbox(v.Character)
+         end
+      end
+   end
+
+   if _G.SelfEnabled then
+      applyHitbox(LocalPlayer.Character)
+   end
+end)
